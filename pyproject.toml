@@ -1,0 +1,31 @@
+[build-system]
+requires = ["setuptools"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "EasyLas"
+version = "1.0.0"
+# authors = [ { name = "name", email = "email@mail.com" } ]
+description = "Small program for Las files"
+readme = "README.md"
+requires-python = ">=3.12.10"
+
+dependencies = [
+    "pyside6==6.11.1",
+    "numpy",
+    "laspy[lazrs]==2.7.0",
+    "rasterio==1.5.0"
+]
+
+[project.scripts]
+EasyLas = "EasyLas.cmd:main"
+
+
+[project.optional-dependencies]
+dev = [
+    "mypy",
+    "typing-extensions",
+    ]
+[tool.setuptools.packages.find]
+where = ["src"]
+exclude = ["tests*"]
