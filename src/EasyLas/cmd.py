@@ -1,5 +1,5 @@
 """
-easylaz/__main__.py  –  Entry point for `python -m easylaz` and the `EasyLaz` console script.
+EasyLaz/__main__.py  –  Entry point for `python -m easylaz` and the `EasyLaz` console script.
 
 Adding a new subcommand:
   1. Create easylaz/commands/my_command.py with:
@@ -9,6 +9,7 @@ Adding a new subcommand:
 """
 
 import argparse
+from pathlib import Path
 import sys
 
 from EasyLas.commands import vertical_shift
@@ -41,7 +42,9 @@ def _build_parser() -> argparse.ArgumentParser:
 
 def main():
 
-    setup_logging("log")
+    project_root = Path(__file__).parents[3]
+
+    setup_logging(project_root.joinpath("log").as_posix())
 
     parser = _build_parser()
     args = parser.parse_args()
