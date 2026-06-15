@@ -1,169 +1,124 @@
 """
-easylaz/commands/vertical_shift.py
+EasyLaz/commands/vertical_shift.py
 -----------------------------------
 Subcommand: EasyLaz vertical_shift
 
-Shifts the Z values of a LAS/LAZ point cloud by sampling a GeoTIFF raster
-at each point's XY location and adding (or subtracting) the raster value.
+Applies a vertical datum shift to a LAS/LAZ point cloud using a grid file
+(.tif or .gtx) via pyproj. The grid file defines the offset surface (e.g.
+a geoid model) applied to each point's Z value.
+
+The grid file must be locatable by PROJ — either place it in your PROJ
+data directory, or provide a full path and set PROJ_DATA accordingly.
 
 Common use cases:
-  - Applying a geoid model to convert ellipsoidal → orthometric heights
-  - Vertical datum transformations
-  - Terrain-referenced height adjustments
+  - Applying a geoid model (e.g. NN2000, GEOID18, EGM2008)
+  - Converting ellipsoidal heights to orthometric heights
+  - Any vertial datum shift expressible as a grid
+
+Example:
+  EasyLaz vertical_shift input.las output.las \\
+      --grid nn2000g.gtx
 """
 
 import argparse
-import sys
+from pathlib import Path
 
+from pyproj import Transformer
+
+import laspy
 import numpy as np
 
-try:
-    import laspy
-except ImportError:
-    sys.exit("Missing dependency: pip install laspy[lazrs]")
+import logging
 
-try:
-    import rasterio
-    from rasterio.sample import sample_gen
-except ImportError:
-    sys.exit("Missing dependency: pip install rasterio")
+log = logging.getLogger(__name__)
 
 
 # ── argparse registration ─────────────────────────────────────────────────────
 
 def register(subparsers: argparse._SubParsersAction) -> None:
-    """Attach the vertical_shift subparser to the top-level subparsers group."""
     p = subparsers.add_parser(
         "vertical_shift",
-        help="Shift LAS/LAZ Z values using a GeoTIFF offset raster.",
+        help="Apply a vertical grid shift (.tif/.gtx) to a LAS/LAZ file.",
         description=__doc__,
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
 
     p.add_argument("input_las",  help="Input LAS or LAZ file")
-    p.add_argument("offset_tif", help="GeoTIFF raster with height offset values")
     p.add_argument("output_las", help="Output LAS or LAZ file")
 
-    p.add_argument(
-        "--mode",
-        choices=["add", "subtract"],
-        default="add",
-        help="Add or subtract raster values from Z (default: add)",
-    )
-    p.add_argument(
-        "--nodata-action",
-        choices=["skip", "zero", "error"],
-        default="zero",
-        help=(
-            "How to handle points outside the raster or on nodata pixels: "
-            "'skip' removes them, 'zero' applies no shift, 'error' aborts "
-            "(default: zero)"
-        ),
-    )
-    p.add_argument(
-        "--chunk-size",
-        type=int,
-        default=500_000,
-        metavar="N",
-        help="Points processed per chunk; controls peak memory use (default: 500000)",
-    )
+    p.add_argument("--grid",    required=False, metavar="FILE",
+                   help="Grid file to use for the vertical shift (.tif or .gtx)")
+
+    p.add_argument("--subtract", required=False, action="store_true",
+                   help="Subtracts the grid instead of adding.")
+
+    p.add_argument("--chunk-size", type=int, default=500_000, metavar="N",
+                   help="Points transformed per chunk (default: 500000)")
 
     p.set_defaults(func=run)
 
 
 # ── implementation ────────────────────────────────────────────────────────────
 
-def _sample_raster(src: rasterio.DatasetReader, xs: np.ndarray, ys: np.ndarray) -> np.ndarray:
-    """
-    Sample band-1 values of *src* at the given XY coordinates.
-    Returns a float64 array of the same length; nodata positions become NaN.
-    """
-    coords = list(zip(xs.tolist(), ys.tolist()))
-    values = np.array(list(sample_gen(src, coords, indexes=1)), dtype=np.float64)
 
-    if src.nodata is not None:
-        values[values == src.nodata] = np.nan
+def _build_transformer(grid: str, subtract: bool) -> Transformer:
 
-    return values
+    multiplier = -1 if subtract else 1
+
+    proj_pipeline = f"+proj=vgridshift +grids={grid} +multiplier={multiplier}"
+
+    transformer = Transformer.from_pipeline(proj_pipeline)
+
+    return transformer
 
 
 def run(args: argparse.Namespace) -> None:
-    """Entry point called by the CLI dispatcher."""
-    print(f"Input LAS:    {args.input_las}")
-    print(f"Offset TIF:   {args.offset_tif}")
-    print(f"Output LAS:   {args.output_las}")
-    print(f"Mode:         {args.mode}")
-    print(f"Nodata action:{args.nodata_action}")
 
-    # -- open inputs -----------------------------------------------------------
+    # FIXME: This should not be hardcoded
+    grid  = Path.home() / "Dev/EasyLas/grids/ChartDatum_above_Ellipsoid_EUREF89_v2025a.tif"
+    args.grid = grid.as_posix()
+    print(f"Input LAS:  {args.input_las}")
+    print(f"Output LAS: {args.output_las}")
+    print(f"Grid file:  {args.grid}")
+
+    # -- read input ------------------------------------------------------------
     las = laspy.read(args.input_las)
     n_points = len(las.points)
     print(f"\nTotal points: {n_points:,}")
+ 
+    xs = np.asarray(las.x, dtype=np.float64)
+    ys = np.asarray(las.y, dtype=np.float64)
+    zs = np.asarray(las.z, dtype=np.float64)
 
-    src_raster = rasterio.open(args.offset_tif)
-    print(
-        f"Raster CRS:   {src_raster.crs}  |  "
-        f"Resolution: {src_raster.res}  |  "
-        f"Nodata: {src_raster.nodata}"
-    )
 
-    xs = las.x
-    ys = las.y
-    zs = las.z.copy()
+    # -- build transformer -----------------------------------------------------
+    transformer = _build_transformer(args.grid, args.subtract)
 
-    # -- sample raster in chunks -----------------------------------------------
-    offsets = np.full(n_points, np.nan, dtype=np.float64)
+    # -- transform in chunks ---------------------------------------------------
+    xs_out = np.empty(n_points, dtype=np.float64)
+    ys_out = np.empty(n_points, dtype=np.float64)
+    zs_out = np.empty(n_points, dtype=np.float64)
     chunk = args.chunk_size
 
-    print(f"\nSampling raster (chunk size {chunk:,}) …")
+    print(f"Transforming in chunks of {chunk:,} ...")
     for start in range(0, n_points, chunk):
         end = min(start + chunk, n_points)
-        offsets[start:end] = _sample_raster(src_raster, xs[start:end], ys[start:end])
+        xs_out[start:end], ys_out[start:end], zs_out[start:end] = transformer.transform(
+            xs[start:end],
+            ys[start:end],
+            zs[start:end],
+        )
         print(f"  {end:,} / {n_points:,}", end="\r")
-
-    src_raster.close()
     print()
 
-    # -- handle nodata points --------------------------------------------------
-    nodata_mask = np.isnan(offsets)
-    n_nodata = int(nodata_mask.sum())
-
-    if n_nodata:
-        print(f"Nodata/out-of-bounds points: {n_nodata:,}")
-        if args.nodata_action == "error":
-            sys.exit(
-                "Aborting: points fall outside the raster or on nodata pixels. "
-                "Use --nodata-action skip or zero to handle them."
-            )
-        elif args.nodata_action == "zero":
-            offsets[nodata_mask] = 0.0
-            print("  → Zero shift applied to those points.")
-        # "skip" is handled below when writing
-
-    # -- apply shift -----------------------------------------------------------
-    if args.mode == "add":
-        zs += offsets
-    else:
-        zs -= offsets
-
     # -- write output ----------------------------------------------------------
-    if args.nodata_action == "skip" and n_nodata:
-        keep = ~nodata_mask
-        out_las = laspy.LasData(header=las.header)
-        out_las.points = las.points[keep]
-        out_las.z = zs[keep]
-        print(f"Points written: {int(keep.sum()):,}  ({n_nodata:,} removed)")
-    else:
-        out_las = laspy.LasData(header=las.header)
-        out_las.points = las.points
-        out_las.z = zs
-        print(f"Points written: {n_points:,}")
 
-    out_las.write(args.output_las)
-    print(f"\nSaved → {args.output_las}")
+    las.z = zs_out
 
-    # sanity check
-    print(f"Original mean Z : {float(las.z.mean()):.4f}")
-    print(f"Output   mean Z : {float(out_las.z.mean()):.4f}")
-    print(f"Mean shift      : {float(out_las.z.mean()) - float(las.z.mean()):+.4f}")
+    las.write(args.output_las)
+
+    print(f"Saved → {args.output_las}")
+    print(f"Original mean Z : {zs.mean():.4f}")
+    print(f"Output   mean Z : {zs_out.mean():.4f}")
+    print(f"Mean shift      : {zs_out.mean() - zs.mean():+.4f}")
 
