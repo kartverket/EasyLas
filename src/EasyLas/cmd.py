@@ -9,11 +9,12 @@ Adding a new subcommand:
 """
 
 import argparse
-from pathlib import Path
-import sys
+# from pathlib import Path
+# import sys
 
 from EasyLas.commands import vertical_shift
-from EasyLas.logger import setup_logging
+from EasyLas.core.resources import LOG_DIR
+from EasyLas.core.logger import setup_logging
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -42,9 +43,8 @@ def _build_parser() -> argparse.ArgumentParser:
 
 def main():
 
-    project_root = Path(__file__).parents[3]
+    setup_logging(LOG_DIR.as_posix())
 
-    setup_logging(project_root.joinpath("log").as_posix())
 
     parser = _build_parser()
     args = parser.parse_args()
