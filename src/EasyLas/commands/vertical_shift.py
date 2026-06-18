@@ -123,7 +123,8 @@ def run(args: argparse.Namespace) -> None:
 
     if input_path.is_file():
         input_files = [input_path.name]
-        output_path = input_path.parent
+        input_path = input_path.parent
+        output_path = input_path
 
     else:
         input_files = dir_to_files(input_path)
