@@ -16,7 +16,8 @@ def setup_logging(log_dir: str = "log", level: int = logging.DEBUG):
 
     # --- Formatter ---
     fmt = logging.Formatter(
-        fmt   = "%(asctime)s.%(msecs)03d | %(levelname)-8s | %(threadName)-14s | %(name)-10s | %(message)s",
+        # fmt   = "%(asctime)s.%(msecs)03d | %(levelname)-8s | %(threadName)-14s | %(name)-10s | %(message)s",
+        fmt   = "%(asctime)s.%(msecs)03d %(name)-10s | %(message)s",
         datefmt = "%Y-%m-%d %H:%M:%S"
     )
 
