@@ -13,8 +13,8 @@ import argparse
 # import sys
 
 from EasyLas.commands import vertical_shift
-from EasyLas.core.resources import LOG_DIR
-from EasyLas.core.logger import setup_logging
+# from EasyLas.core.resources import LOG_DIR
+# from EasyLas.core.logger import setup_logging
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -43,7 +43,7 @@ def _build_parser() -> argparse.ArgumentParser:
 
 def main():
 
-    setup_logging(LOG_DIR.as_posix())
+    # setup_logging(LOG_DIR.as_posix())
 
 
     parser = _build_parser()
