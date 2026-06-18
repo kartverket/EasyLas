@@ -30,6 +30,11 @@ import numpy as np
 
 import logging
 
+import pyproj
+
+from EasyLas.core import resources
+
+
 log = logging.getLogger(__name__)
 
 
@@ -44,16 +49,19 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     )
 
     p.add_argument("input_las",  help="Input LAS or LAZ file")
-    p.add_argument("output_las", help="Output LAS or LAZ file")
+    # p.add_argument("output_las", help="Output LAS or LAZ file")
+    p.add_argument("-o" , "--output", required=False,
+                   help="output dir")
 
-    p.add_argument("--grid",    required=False, metavar="FILE",
+    default_grid = resources.GRID_DIR / "ChartDatum_above_Ellipsoid_EUREF89_v2025a.tif"
+    p.add_argument("--grid", required=False, metavar="FILE", default= default_grid,
                    help="Grid file to use for the vertical shift (.tif or .gtx)")
 
-    p.add_argument("--subtract", required=False, action="store_true",
-                   help="Subtracts the grid instead of adding.")
+    p.add_argument("--add", required=False, action="store_true",
+                   help="Add the grid instead of subtracting.")
 
-    p.add_argument("--chunk-size", type=int, default=500_000, metavar="N",
-                   help="Points transformed per chunk (default: 500000)")
+    # p.add_argument("--chunk-size", type=int, default=500_000, metavar="N",
+    #                help="Points transformed per chunk (default: 500000)")
 
     p.set_defaults(func=run)
 
@@ -61,9 +69,9 @@ def register(subparsers: argparse._SubParsersAction) -> None:
 # ── implementation ────────────────────────────────────────────────────────────
 
 
-def _build_transformer(grid: str, subtract: bool) -> Transformer:
+def _build_transformer(grid: str, add: bool) -> Transformer:
 
-    multiplier = -1 if subtract else 1
+    multiplier = 1 if add else -1
 
     proj_pipeline = f"+proj=vgridshift +grids={grid} +multiplier={multiplier}"
 
@@ -71,54 +79,75 @@ def _build_transformer(grid: str, subtract: bool) -> Transformer:
 
     return transformer
 
+def dir_to_files(dir: Path) -> list:
+    
+    laz_files = dir.glob("*.laz")
+    las_files = dir.glob("*.las")
+    return list([file.name for file in laz_files])
 
-def run(args: argparse.Namespace) -> None:
-
-    # FIXME: This should not be hardcoded
-    grid  = Path.home() / "Dev/EasyLas/grids/ChartDatum_above_Ellipsoid_EUREF89_v2025a.tif"
-    args.grid = grid.as_posix()
-    print(f"Input LAS:  {args.input_las}")
-    print(f"Output LAS: {args.output_las}")
-    print(f"Grid file:  {args.grid}")
+def transform(input_file: str, output_file: str, transformer: pyproj.Transformer):
 
     # -- read input ------------------------------------------------------------
-    las = laspy.read(args.input_las)
+    las = laspy.read(input_file)
     n_points = len(las.points)
     print(f"\nTotal points: {n_points:,}")
- 
+
     xs = np.asarray(las.x, dtype=np.float64)
     ys = np.asarray(las.y, dtype=np.float64)
     zs = np.asarray(las.z, dtype=np.float64)
 
 
-    # -- build transformer -----------------------------------------------------
-    transformer = _build_transformer(args.grid, args.subtract)
-
-    # -- transform in chunks ---------------------------------------------------
-    xs_out = np.empty(n_points, dtype=np.float64)
-    ys_out = np.empty(n_points, dtype=np.float64)
-    zs_out = np.empty(n_points, dtype=np.float64)
-    chunk = args.chunk_size
-
-    print(f"Transforming in chunks of {chunk:,} ...")
-    for start in range(0, n_points, chunk):
-        end = min(start + chunk, n_points)
-        xs_out[start:end], ys_out[start:end], zs_out[start:end] = transformer.transform(
-            xs[start:end],
-            ys[start:end],
-            zs[start:end],
-        )
-        print(f"  {end:,} / {n_points:,}", end="\r")
-    print()
+    # -- transform ------------------------------------------------------------
+    _, _, zs_out = transformer.transform(xs, ys, zs)
 
     # -- write output ----------------------------------------------------------
 
     las.z = zs_out
 
-    las.write(args.output_las)
+    las.write(output_file)
 
-    print(f"Saved → {args.output_las}")
+    print(f"Saved → {output_file}")
     print(f"Original mean Z : {zs.mean():.4f}")
     print(f"Output   mean Z : {zs_out.mean():.4f}")
     print(f"Mean shift      : {zs_out.mean() - zs.mean():+.4f}")
+
+
+def run(args: argparse.Namespace) -> None:
+
+    # print(f"Input LAS:  {args.input_las}")
+    # print(f"Output LAS: {args.output_las}")
+    # print(f"Grid file:  {args.grid}")
+
+    # -- decode args -----------------------------------------------------------
+    input_path = Path(args.input_las).resolve()
+
+    if input_path.is_file():
+        input_files = [input_path.name]
+        output_path = input_path.parent
+
+    else:
+        input_files = dir_to_files(input_path)
+        output_path = input_path
+
+    if args.output is not None:
+        output_path = Path(args.output).resolve()
+
+    print(f"Input file(s):\n in {input_path}: \n{input_files}")
+    print()
+    print(f"Output: {output_path}")
+    print(f"Grid file:  {args.grid}")
+    print(f"Operation: {"add" if args.add else "Subtract"} grid")
+
+    transformer = _build_transformer(args.grid, args.add)
+
+    for file in input_files:
+        in_las = input_path / file
+        out_las = output_path / f"{file.split(".")[0]}.k0.laz"
+        out_las.parent.mkdir(exist_ok=True)
+
+        # print(in_las,"\n", out_las)
+
+        transform(in_las.as_posix(), out_las.as_posix(), transformer)
+
+
 
