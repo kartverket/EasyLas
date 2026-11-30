@@ -5,7 +5,7 @@ Small PySide6 window for the easylaz operations.
 
 Adding an operation:
   1. Create a QWidget subclass with a `title` and the option widgets.
-  2. Give it job(input_path, output_dir, output_format) returning a callable that takes `log`.
+  2. Give it job(input_files, output_dir, output_format) returning a callable that takes `log`.
   3. Add it to OPERATIONS below.
 """
 
@@ -13,15 +13,16 @@ import sys
 import traceback
 from pathlib import Path
 
-from PySide6.QtCore import QThread, Signal
-from PySide6.QtGui import QFontDatabase
+from PySide6.QtCore import Qt, QThread, Signal
+from PySide6.QtGui import QFontDatabase, QKeySequence, QPainter, QPalette, QShortcut
 from PySide6.QtWidgets import (
-    QApplication, QComboBox, QFileDialog, QFormLayout, QHBoxLayout, QLineEdit, QMessageBox,
-    QPlainTextEdit, QProgressBar, QPushButton, QRadioButton, QTabWidget,
-    QVBoxLayout, QWidget,
+    QAbstractItemView, QApplication, QComboBox, QFileDialog, QFormLayout, QGroupBox,
+    QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMessageBox, QPlainTextEdit, QProgressBar,
+    QPushButton, QRadioButton, QTabWidget, QVBoxLayout, QWidget,
 )
 
 from easylaz.commands import vertical_shift
+from easylaz.core import io
 
 
 LAS_FILTER = "LAS/LAZ files (*.las *.laz)"
@@ -74,6 +75,130 @@ class PathPicker(QWidget):
             self.edit.setText(path)
 
 
+class DropList(QListWidget):
+    """List that accepts dropped files/folders and shows a hint while empty."""
+
+    dropped = Signal(list)
+
+    def __init__(self):
+        super().__init__()
+        self.setAcceptDrops(True)
+        self.setDragDropMode(QAbstractItemView.DragDropMode.DropOnly)
+        self.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
+        # shorten long paths in the middle, so the file name stays visible
+        self.setTextElideMode(Qt.TextElideMode.ElideMiddle)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+
+    def dragEnterEvent(self, event):
+        if event.mimeData().hasUrls():
+            event.acceptProposedAction()
+
+    def dragMoveEvent(self, event):
+        if event.mimeData().hasUrls():
+            event.acceptProposedAction()
+
+    def dropEvent(self, event):
+        paths = [url.toLocalFile() for url in event.mimeData().urls() if url.isLocalFile()]
+        event.acceptProposedAction()
+        self.dropped.emit(paths)
+
+    def paintEvent(self, event):
+        super().paintEvent(event)
+        if self.count() == 0:
+            painter = QPainter(self.viewport())
+            painter.setPen(self.palette().color(QPalette.ColorRole.PlaceholderText))
+            painter.drawText(self.viewport().rect(), Qt.AlignmentFlag.AlignCenter,
+                             "Drag LAS/LAZ files or folders here")
+
+
+class InputFiles(QWidget):
+    """The input files, one per line. Adding a folder adds the LAS/LAZ files in it."""
+
+    def __init__(self):
+        super().__init__()
+        self.last_dir = ""
+
+        self.list = DropList()
+        self.list.dropped.connect(self.add_paths)
+        QShortcut(QKeySequence.StandardKey.Delete, self.list, self._remove_selected)
+
+        self.status = QLabel()
+        self.status.setWordWrap(True)
+
+        buttons = QVBoxLayout()
+        for label, slot in (("Add files…", self._pick_files), ("Add folder…", self._pick_folder),
+                            ("Remove", self._remove_selected), ("Clear", self._clear)):
+            button = QPushButton(label)
+            button.clicked.connect(slot)
+            buttons.addWidget(button)
+        buttons.addStretch()
+
+        row = QHBoxLayout()
+        row.addWidget(self.list, stretch=1)
+        row.addLayout(buttons)
+
+        layout = QVBoxLayout(self)
+        layout.addLayout(row)
+        layout.addWidget(self.status)
+        self._update_status()
+
+    def files(self) -> list[str]:
+        return [self.list.item(i).text() for i in range(self.list.count())]
+
+    def add_paths(self, paths: list[str]):
+        existing = set(self.files())
+        skipped = []
+
+        for path in map(Path, paths):
+            if path.is_dir():
+                try:
+                    found = io.find_las_files(path)
+                except FileNotFoundError:
+                    skipped.append(path.name)
+                    continue
+            elif io.is_las_file(path):
+                found = [path.resolve()]
+            else:
+                skipped.append(path.name)
+                continue
+
+            for file in map(str, found):
+                if file not in existing:
+                    item = QListWidgetItem(file)
+                    item.setToolTip(file)
+                    self.list.addItem(item)
+                    existing.add(file)
+
+        self._update_status(skipped)
+
+    def _update_status(self, skipped=()):
+        text = f"{self.list.count()} file(s)"
+        if skipped:
+            text += f" · skipped, not LAS/LAZ: {', '.join(skipped)}"
+        self.status.setText(text)
+
+    def _pick_files(self):
+        paths, _ = QFileDialog.getOpenFileNames(self, "Add LAS/LAZ files", self.last_dir, LAS_FILTER)
+        if paths:
+            self.last_dir = str(Path(paths[0]).parent)
+            self.add_paths(paths)
+
+    def _pick_folder(self):
+        path = QFileDialog.getExistingDirectory(self, "Add folder", self.last_dir)
+        if path:
+            self.last_dir = path
+            self.add_paths([path])
+
+    def _remove_selected(self):
+        for item in self.list.selectedItems():
+            self.list.takeItem(self.list.row(item))
+        self._update_status()
+
+    def _clear(self):
+        self.list.clear()
+        self._update_status()
+
+
 # ── operations ────────────────────────────────────────────────────────────────
 
 class VerticalShiftTab(QWidget):
@@ -91,10 +216,10 @@ class VerticalShiftTab(QWidget):
         form.addRow("Operation:", self.subtract)
         form.addRow("", self.add)
 
-    def job(self, input_path: str, output_dir: str | None, output_format: str):
+    def job(self, input_files: list[str], output_dir: str | None, output_format: str):
         grid = self.grid.path() or vertical_shift.DEFAULT_GRID
         add = self.add.isChecked()
-        return lambda log: vertical_shift.vertical_shift(input_path, output_dir, grid, add,
+        return lambda log: vertical_shift.vertical_shift(input_files, output_dir, grid, add,
                                                          output_format, log)
 
 
@@ -128,8 +253,8 @@ class MainWindow(QWidget):
         self.worker = None
         self.error = False
 
-        self.input = PathPicker(LAS_FILTER, folder=True, placeholder="LAS/LAZ file or folder")
-        self.output = PathPicker(folder=True, placeholder="Same as input")
+        self.input = InputFiles()
+        self.output = PathPicker(folder=True, placeholder="Next to each input file")
         self.output_format = QComboBox()
         self.output_format.addItem("LAZ (compressed)", "laz")
         self.output_format.addItem("LAS (uncompressed)", "las")
@@ -149,8 +274,10 @@ class MainWindow(QWidget):
         self.log.setReadOnly(True)
         self.log.setFont(QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont))
 
+        input_box = QGroupBox("Input files")
+        QVBoxLayout(input_box).addWidget(self.input)
+
         paths = QFormLayout()
-        paths.addRow("Input:", self.input)
         paths.addRow("Output folder:", self.output)
         paths.addRow("Output format:", self.output_format)
 
@@ -160,18 +287,19 @@ class MainWindow(QWidget):
         run_row.addWidget(self.run_button)
 
         layout = QVBoxLayout(self)
+        layout.addWidget(input_box, stretch=1)
         layout.addLayout(paths)
         layout.addWidget(self.tabs)
         layout.addLayout(run_row)
         layout.addWidget(self.log, stretch=1)
 
     def _run(self):
-        input_path = self.input.path()
-        if input_path is None or not Path(input_path).exists():
-            QMessageBox.warning(self, "easylaz", "Select an existing input file or folder.")
+        input_files = self.input.files()
+        if not input_files:
+            QMessageBox.warning(self, "easylaz", "Add input files first.")
             return
 
-        job = self.tabs.currentWidget().job(input_path, self.output.path(),
+        job = self.tabs.currentWidget().job(input_files, self.output.path(),
                                             self.output_format.currentData())
 
         self.log.clear()
@@ -193,6 +321,7 @@ class MainWindow(QWidget):
 
     def _set_running(self, running: bool):
         self.run_button.setEnabled(not running)
+        self.input.setEnabled(not running)
         self.progress.setVisible(running)
 
     def closeEvent(self, event):
@@ -206,7 +335,7 @@ class MainWindow(QWidget):
 def main() -> int:
     app = QApplication.instance() or QApplication(sys.argv)
     window = MainWindow()
-    window.resize(700, 500)
+    window.resize(760, 720)
     window.show()
     return app.exec()
 

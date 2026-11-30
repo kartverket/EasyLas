@@ -13,44 +13,56 @@ import laspy
 LAS_SUFFIXES = (".las", ".laz")
 
 
-def find_las_files(input_path: str | Path) -> list[Path]:
-    """Return the input file, or the LAS/LAZ files in the input folder."""
-
-    input_path = Path(input_path).resolve()
-
-    if input_path.is_file():
-        return [input_path]
-
-    if not input_path.is_dir():
-        raise FileNotFoundError(f"Input not found: {input_path}")
-
+def is_las_file(path: Path) -> bool:
     # check the suffix instead of globbing, so .LAZ/.LAS are found on Linux too
-    files = sorted(file for file in input_path.iterdir()
-                   if file.is_file() and file.suffix.lower() in LAS_SUFFIXES)
-    if not files:
-        raise FileNotFoundError(f"No LAS/LAZ files in {input_path}")
+    return path.is_file() and path.suffix.lower() in LAS_SUFFIXES
+
+
+def find_las_files(inputs) -> list[Path]:
+    """Return the files to process for one or more inputs: files as given, folders expanded
+    to the LAS/LAZ files in them. Duplicates are dropped, the order is kept."""
+
+    if isinstance(inputs, (str, Path)):
+        inputs = [inputs]
+
+    files = []
+    for input_path in inputs:
+        input_path = Path(input_path).resolve()
+
+        if input_path.is_file():
+            found = [input_path]
+        elif input_path.is_dir():
+            found = sorted(file for file in input_path.iterdir() if is_las_file(file))
+            if not found:
+                raise FileNotFoundError(f"No LAS/LAZ files in {input_path}")
+        else:
+            raise FileNotFoundError(f"Input not found: {input_path}")
+
+        files += [file for file in found if file not in files]
 
     return files
 
 
-def process_files(input_path, output_dir, tag: str, output_format: str, operation, log=print) -> None:
+def process_files(inputs, output_dir, tag: str, output_format: str, operation, log=print) -> None:
     """Apply `operation(las, log)` to each input file and write <stem>.<tag>.<output_format>.
 
-    The output folder defaults to the input's folder. The operation changes the
+    `inputs` is a file, a folder, or a list of them. Without an output folder,
+    each result is written next to its input file. The operation changes the
     LasData in place, and raises ValueError to stop without writing the file.
     """
 
-    files = find_las_files(input_path)
+    files = find_las_files(inputs)
 
-    output_dir = files[0].parent if output_dir is None else Path(output_dir).resolve()
-    output_dir.mkdir(parents=True, exist_ok=True)
+    if output_dir is not None:
+        output_dir = Path(output_dir).resolve()
+        output_dir.mkdir(parents=True, exist_ok=True)
 
-    log(f"Input file(s) in {files[0].parent}:\n{[file.name for file in files]}")
-    log(f"Output: {output_dir} ({output_format})")
+    log(f"{len(files)} input file(s)")
+    log(f"Output: {output_dir or 'next to each input file'} ({output_format})")
 
     for file in files:
         las = laspy.read(file)
-        log(f"\n{file.name}: {len(las.points):,} points")
+        log(f"\n{file}: {len(las.points):,} points")
 
         try:
             operation(las, log)
@@ -58,6 +70,6 @@ def process_files(input_path, output_dir, tag: str, output_format: str, operatio
             raise ValueError(f"{file.name}: {e}") from e
 
         # laspy compresses based on the suffix
-        out_file = output_dir / f"{file.stem}.{tag}.{output_format}"
+        out_file = (output_dir or file.parent) / f"{file.stem}.{tag}.{output_format}"
         las.write(out_file)
         log(f"Saved → {out_file}")

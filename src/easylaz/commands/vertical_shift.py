@@ -17,7 +17,7 @@ Common use cases:
 
 Examples:
   easylaz vertical_shift input.laz
-  easylaz vertical_shift input_folder -o output_folder --grid nn2000g.gtx
+  easylaz vertical_shift a.laz b.laz input_folder -o output_folder --grid nn2000g.gtx
 """
 
 import argparse
@@ -49,7 +49,7 @@ def register(subparsers: argparse._SubParsersAction) -> None:
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
 
-    p.add_argument("input_las",  help="Input LAS/LAZ file, or a folder of them")
+    p.add_argument("input_las", nargs="+", help="Input LAS/LAZ files and/or folders of them")
     # p.add_argument("output_las", help="Output LAS or LAZ file")
     p.add_argument("-o" , "--output", required=False,
                    help="output dir")
@@ -112,7 +112,8 @@ def shift(las: laspy.LasData, transformer: Transformer, log=print) -> None:
 
 def vertical_shift(input_las, output=None, grid=DEFAULT_GRID, add=False, output_format="laz",
                    log=print) -> None:
-    """Shift a LAS/LAZ file, or every LAS/LAZ file in a folder. Used by both the CLI and the GUI."""
+    """Shift LAS/LAZ files: `input_las` is a file, a folder, or a list of them.
+    Used by both the CLI and the GUI."""
 
     log(f"Grid file:  {grid}")
     log(f"Operation: {"add" if add else "Subtract"} grid")
