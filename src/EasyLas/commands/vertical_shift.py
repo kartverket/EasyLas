@@ -143,7 +143,7 @@ def run(args: argparse.Namespace) -> None:
 
     for file in input_files:
         in_las = input_path / file
-        out_las = output_path / f"{file.split(".")[0]}.k0.laz"
+        out_las = output_path / f"{Path(file).stem}.k0.laz"
         out_las.parent.mkdir(exist_ok=True)
 
         # print(in_las,"\n", out_las)
