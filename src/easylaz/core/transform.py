@@ -1,10 +1,8 @@
 
 import numpy as np
-from pyproj import CRS, Transformer, transformer
+from pyproj import CRS, Transformer
 from pyproj.crs import CompoundCRS
 import laspy
-from pathlib import Path
-import time
 
 import logging
 
@@ -102,46 +100,3 @@ def las_transform(las_input: str, las_output: str, transformer: Transformer):
     out_las.update_header()
     out_las.write(las_output)
     # used_time = time.time() - start_time
-
-
-def las_transform_v(las_input: str, las_output: str, grid: str, multiplier: int=-1):
-
-    las = laspy.read(las_input)
-    n_points = len(las.points)
-    log.info(f"Total Points: {n_points}")
-
-    xs = np.asarray(las.x, dtype=np.float64)
-    ys = np.asarray(las.y, dtype=np.float64)
-    zs = np.asarray(las.z, dtype=np.float64)
- 
-    transformer = Transformer.from_pipeline(f"+proj=vgridshift +grids={grid} +multiplier={multiplier}")
-
-    start_time = time.time()
-    _, _, zs_out = transformer.transform(
-        xs, ys, zs
-    )
-
-    las.z = zs_out
-
-    las.write(las_output)
-    used_time = time.time() - start_time
-
-
-if __name__ == "__main__":
-    las_input = "C:/Users/karveg/Tokt/Tromsø_april_2026/AutoClean/Tromsøysundet/Export/nerstrandkaia_lat_lon/test/0009_20260423_094329_NoLine.0001.laz"
-    las_output = "C:/Users/karveg/Tokt/Tromsø_april_2026/AutoClean/Tromsøysundet/Export/nerstrandkaia_lat_lon/test/test_out.laz"
-
-
-    grid = Path.home() / "Dev/EasyLas/grids/ChartDatum_above_Ellipsoid_EUREF89_v2025a.tif"
-    multiplier = -1
-    # transformer = create_transformer(grid.as_posix(), -1, from_crs="4326", to_crs="25833")
-    # transformer = create_cd_transformer("4979", "25833")
-
-    las = laspy.read(las_input)
-    print(type(las))
-
-    # print( transformer.definition )
-    # transformer = Transformer.from_pipeline(f"+proj=vgridshift +grids={grid} +multiplier={multiplier}")
-
-    # las_transform(las_input, las_output, transformer)
-

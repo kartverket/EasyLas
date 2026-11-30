@@ -31,9 +31,7 @@ import numpy as np
 
 import logging
 
-import pyproj
-
-from easylaz.core import resources
+from easylaz.core import io, resources
 
 
 log = logging.getLogger(__name__)
@@ -89,42 +87,24 @@ def _build_transformer(grid: str | Path, add: bool) -> Transformer:
 
     return transformer
 
-def dir_to_files(dir: Path) -> list:
-
-    # check the suffix instead of globbing, so .LAZ/.LAS are found on Linux too
-    return sorted(file.name for file in dir.iterdir()
-                  if file.is_file() and file.suffix.lower() in (".las", ".laz"))
-
-def transform(input_file: str, output_file: str, transformer: pyproj.Transformer, log=print):
-
-    # -- read input ------------------------------------------------------------
-    las = laspy.read(input_file)
-    n_points = len(las.points)
-    log(f"\nTotal points: {n_points:,}")
+def shift(las: laspy.LasData, transformer: Transformer, log=print) -> None:
 
     xs = np.asarray(las.x, dtype=np.float64)
     ys = np.asarray(las.y, dtype=np.float64)
     zs = np.asarray(las.z, dtype=np.float64)
 
-
-    # -- transform ------------------------------------------------------------
     _, _, zs_out = transformer.transform(xs, ys, zs)
 
     # vgridshift returns inf for points it can't shift; don't write a file with those
     n_bad = np.count_nonzero(~np.isfinite(zs_out))
     if n_bad:
-        msg = f"{Path(input_file).name}: {n_bad:,} of {n_points:,} points fall outside the grid."
+        msg = f"{n_bad:,} of {len(zs):,} points fall outside the grid."
         if np.abs(xs).max() > 180 or np.abs(ys).max() > 90:
             msg += " The coordinates are not longitude/latitude (projected data, e.g. UTM?)."
         raise ValueError(msg + " No output written.")
 
-    # -- write output ----------------------------------------------------------
-
     las.z = zs_out
 
-    las.write(output_file)
-
-    log(f"Saved → {output_file}")
     log(f"Original mean Z : {zs.mean():.4f}")
     log(f"Output   mean Z : {zs_out.mean():.4f}")
     log(f"Mean shift      : {zs_out.mean() - zs.mean():+.4f}")
@@ -134,36 +114,13 @@ def vertical_shift(input_las, output=None, grid=DEFAULT_GRID, add=False, output_
                    log=print) -> None:
     """Shift a LAS/LAZ file, or every LAS/LAZ file in a folder. Used by both the CLI and the GUI."""
 
-    # -- decode input ----------------------------------------------------------
-    input_path = Path(input_las).resolve()
-
-    if input_path.is_file():
-        input_files = [input_path.name]
-        input_path = input_path.parent
-        output_path = input_path
-
-    else:
-        input_files = dir_to_files(input_path)
-        output_path = input_path
-
-    if output is not None:
-        output_path = Path(output).resolve()
-
-    log(f"Input file(s):\n in {input_path}: \n{input_files}")
-    log("")
-    log(f"Output: {output_path} ({output_format})")
     log(f"Grid file:  {grid}")
     log(f"Operation: {"add" if add else "Subtract"} grid")
 
     transformer = _build_transformer(grid, add)
-    output_path.mkdir(parents=True, exist_ok=True)
 
-    for file in input_files:
-        in_las = input_path / file
-        # laspy compresses based on the suffix
-        out_las = output_path / f"{Path(file).stem}.k0.{output_format}"
-
-        transform(in_las.as_posix(), out_las.as_posix(), transformer, log)
+    io.process_files(input_las, output, "k0", output_format,
+                     lambda las, log: shift(las, transformer, log), log)
 
 
 def run(args: argparse.Namespace) -> None:
