@@ -33,6 +33,10 @@ dev = [
 [tool.setuptools.dynamic]
 version = { attr = "easylaz.__version__" }
 
+# rebuild the install when __version__ changes, not only pyproject.toml
+[tool.uv]
+cache-keys = [{ file = "pyproject.toml" }, { file = "src/easylaz/__init__.py" }]
+
 [tool.setuptools.packages.find]
 where = ["src"]
 exclude = ["tests*"]
