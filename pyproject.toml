@@ -21,6 +21,9 @@ dependencies = [
 [project.scripts]
 EasyLas = "EasyLas.cmd:main"
 
+[project.gui-scripts]
+EasyLasGui = "EasyLas.gui:main"
+
 
 [project.optional-dependencies]
 dev = [

@@ -37,6 +37,8 @@ from EasyLas.core import resources
 
 log = logging.getLogger(__name__)
 
+DEFAULT_GRID = resources.GRID_DIR / "ChartDatum_above_Ellipsoid_EUREF89_v2025a.tif"
+
 
 # ── argparse registration ─────────────────────────────────────────────────────
 
@@ -53,8 +55,7 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     p.add_argument("-o" , "--output", required=False,
                    help="output dir")
 
-    default_grid = resources.GRID_DIR / "ChartDatum_above_Ellipsoid_EUREF89_v2025a.tif"
-    p.add_argument("--grid", required=False, metavar="FILE", default= default_grid,
+    p.add_argument("--grid", required=False, metavar="FILE", default=DEFAULT_GRID,
                    help="Grid file to use for the vertical shift (.tif or .gtx)")
 
     p.add_argument("--add", required=False, action="store_true",
@@ -85,12 +86,12 @@ def dir_to_files(dir: Path) -> list:
     las_files = dir.glob("*.las")
     return list([file.name for file in laz_files])
 
-def transform(input_file: str, output_file: str, transformer: pyproj.Transformer):
+def transform(input_file: str, output_file: str, transformer: pyproj.Transformer, log=print):
 
     # -- read input ------------------------------------------------------------
     las = laspy.read(input_file)
     n_points = len(las.points)
-    print(f"\nTotal points: {n_points:,}")
+    log(f"\nTotal points: {n_points:,}")
 
     xs = np.asarray(las.x, dtype=np.float64)
     ys = np.asarray(las.y, dtype=np.float64)
@@ -106,20 +107,17 @@ def transform(input_file: str, output_file: str, transformer: pyproj.Transformer
 
     las.write(output_file)
 
-    print(f"Saved → {output_file}")
-    print(f"Original mean Z : {zs.mean():.4f}")
-    print(f"Output   mean Z : {zs_out.mean():.4f}")
-    print(f"Mean shift      : {zs_out.mean() - zs.mean():+.4f}")
+    log(f"Saved → {output_file}")
+    log(f"Original mean Z : {zs.mean():.4f}")
+    log(f"Output   mean Z : {zs_out.mean():.4f}")
+    log(f"Mean shift      : {zs_out.mean() - zs.mean():+.4f}")
 
 
-def run(args: argparse.Namespace) -> None:
+def vertical_shift(input_las, output=None, grid=DEFAULT_GRID, add=False, log=print) -> None:
+    """Shift a LAS/LAZ file, or every LAZ file in a folder. Used by both the CLI and the GUI."""
 
-    # print(f"Input LAS:  {args.input_las}")
-    # print(f"Output LAS: {args.output_las}")
-    # print(f"Grid file:  {args.grid}")
-
-    # -- decode args -----------------------------------------------------------
-    input_path = Path(args.input_las).resolve()
+    # -- decode input ----------------------------------------------------------
+    input_path = Path(input_las).resolve()
 
     if input_path.is_file():
         input_files = [input_path.name]
@@ -130,16 +128,16 @@ def run(args: argparse.Namespace) -> None:
         input_files = dir_to_files(input_path)
         output_path = input_path
 
-    if args.output is not None:
-        output_path = Path(args.output).resolve()
+    if output is not None:
+        output_path = Path(output).resolve()
 
-    print(f"Input file(s):\n in {input_path}: \n{input_files}")
-    print()
-    print(f"Output: {output_path}")
-    print(f"Grid file:  {args.grid}")
-    print(f"Operation: {"add" if args.add else "Subtract"} grid")
+    log(f"Input file(s):\n in {input_path}: \n{input_files}")
+    log("")
+    log(f"Output: {output_path}")
+    log(f"Grid file:  {grid}")
+    log(f"Operation: {"add" if add else "Subtract"} grid")
 
-    transformer = _build_transformer(args.grid, args.add)
+    transformer = _build_transformer(grid, add)
 
     for file in input_files:
         in_las = input_path / file
@@ -148,7 +146,11 @@ def run(args: argparse.Namespace) -> None:
 
         # print(in_las,"\n", out_las)
 
-        transform(in_las.as_posix(), out_las.as_posix(), transformer)
+        transform(in_las.as_posix(), out_las.as_posix(), transformer, log)
+
+
+def run(args: argparse.Namespace) -> None:
+    vertical_shift(args.input_las, args.output, args.grid, args.add)
 
 
 

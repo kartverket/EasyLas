@@ -31,14 +31,20 @@ def _build_parser() -> argparse.ArgumentParser:
         dest="command",
         metavar="<command>",
     )
-    subparsers.required = True  # print help instead of silent exit when omitted
+    # no command opens the GUI (e.g. double-clicking the exe)
 
     # ── register subcommands ──────────────────────────────────────────────────
     vertical_shift.register(subparsers)
+    subparsers.add_parser("gui", help="Open the graphical interface.").set_defaults(func=_run_gui)
     # future: clip.register(subparsers)
     # future: thin.register(subparsers)
 
     return parser
+
+
+def _run_gui(args: argparse.Namespace) -> None:
+    from EasyLas import gui  # imported here so the CLI doesn't load Qt
+    gui.main()
 
 
 def main():
@@ -48,6 +54,9 @@ def main():
 
     parser = _build_parser()
     args = parser.parse_args()
+    if args.command is None:
+        _run_gui(args)
+        return
     args.func(args)  # each subcommand sets args.func = its own run()
 
 
