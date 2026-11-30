@@ -3,8 +3,8 @@ requires = ["setuptools"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "EasyLas"
-version = "1.0.0"
+name = "easylaz"
+dynamic = ["version"]
 # authors = [ { name = "name", email = "email@mail.com" } ]
 description = "Small program for Las files"
 readme = "README.md"
@@ -19,10 +19,10 @@ dependencies = [
 ]
 
 [project.scripts]
-EasyLas = "EasyLas.cmd:main"
+easylaz = "easylaz.cmd:main"
 
 [project.gui-scripts]
-EasyLasGui = "EasyLas.gui:main"
+easylaz-gui = "easylaz.gui:main"
 
 
 [project.optional-dependencies]
@@ -30,6 +30,9 @@ dev = [
     "mypy",
     "typing-extensions",
     ]
+[tool.setuptools.dynamic]
+version = { attr = "easylaz.__version__" }
+
 [tool.setuptools.packages.find]
 where = ["src"]
 exclude = ["tests*"]

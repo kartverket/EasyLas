@@ -1,5 +1,5 @@
 """
-EasyLaz/__main__.py  –  Entry point for `python -m easylaz` and the `EasyLaz` console script.
+easylaz/cmd.py  –  Entry point for `python -m easylaz` and the `easylaz` console script.
 
 Adding a new subcommand:
   1. Create easylaz/commands/my_command.py with:
@@ -12,18 +12,19 @@ import argparse
 # from pathlib import Path
 # import sys
 
-from EasyLas.commands import vertical_shift
-# from EasyLas.core.resources import LOG_DIR
-# from EasyLas.core.logger import setup_logging
+from easylaz import __version__
+from easylaz.commands import vertical_shift
+# from easylaz.core.resources import LOG_DIR
+# from easylaz.core.logger import setup_logging
 
 
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="EasyLaz",
+        prog="easylaz",
         description="A toolkit for LAS/LAZ point cloud processing.",
     )
     parser.add_argument(
-        "--version", action="version", version="%(prog)s 0.1.0"
+        "--version", action="version", version=f"%(prog)s {__version__}"
     )
 
     subparsers = parser.add_subparsers(
@@ -43,7 +44,7 @@ def _build_parser() -> argparse.ArgumentParser:
 
 
 def _run_gui(args: argparse.Namespace) -> None:
-    from EasyLas import gui  # imported here so the CLI doesn't load Qt
+    from easylaz import gui  # imported here so the CLI doesn't load Qt
     gui.main()
 
 

@@ -3,7 +3,7 @@ $Version = $(git describe --tags --abbrev=0)
 
 .\venv\Scripts\activate
 
-pyinstaller .\EasyLas.spec
+pyinstaller .\easylaz.spec
 
-compress-Archive -Path ".\dist\EasyLas" -DestinationPath ".\dist\EasyLas$Version.zip" -Force
+compress-Archive -Path ".\dist\easylaz" -DestinationPath ".\dist\easylaz$Version.zip" -Force
 

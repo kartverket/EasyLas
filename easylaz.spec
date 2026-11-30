@@ -2,7 +2,7 @@
 
 
 a = Analysis(
-    ['src\\EasyLas\\cmd.py'],
+    ['src\\easylaz\\cmd.py'],
     pathex=[],
     binaries=[],
     datas=[('resources', 'resources')],
@@ -21,7 +21,7 @@ exe = EXE(
     a.scripts,
     [],
     exclude_binaries=True,
-    name='EasyLas',
+    name='easylaz',
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,
@@ -40,5 +40,5 @@ coll = COLLECT(
     strip=False,
     upx=True,
     upx_exclude=[],
-    name='EasyLas',
+    name='easylaz',
 )

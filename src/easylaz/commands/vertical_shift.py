@@ -1,7 +1,7 @@
 """
-EasyLaz/commands/vertical_shift.py
+easylaz/commands/vertical_shift.py
 -----------------------------------
-Subcommand: EasyLaz vertical_shift
+Subcommand: easylaz vertical_shift
 
 Applies a vertical datum shift to a LAS/LAZ point cloud using a grid file
 (.tif or .gtx) via pyproj. The grid file defines the offset surface (e.g.
@@ -15,9 +15,9 @@ Common use cases:
   - Converting ellipsoidal heights to orthometric heights
   - Any vertial datum shift expressible as a grid
 
-Example:
-  EasyLaz vertical_shift input.las output.las \\
-      --grid nn2000g.gtx
+Examples:
+  easylaz vertical_shift input.laz
+  easylaz vertical_shift input_folder -o output_folder --grid nn2000g.gtx
 """
 
 import argparse
@@ -32,7 +32,7 @@ import logging
 
 import pyproj
 
-from EasyLas.core import resources
+from easylaz.core import resources
 
 
 log = logging.getLogger(__name__)

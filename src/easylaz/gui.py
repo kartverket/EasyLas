@@ -1,7 +1,7 @@
 """
-EasyLas/gui.py
+easylaz/gui.py
 --------------
-Small PySide6 window for the EasyLas operations.
+Small PySide6 window for the easylaz operations.
 
 Adding an operation:
   1. Create a QWidget subclass with a `title` and the option widgets.
@@ -21,7 +21,7 @@ from PySide6.QtWidgets import (
     QVBoxLayout, QWidget,
 )
 
-from EasyLas.commands import vertical_shift
+from easylaz.commands import vertical_shift
 
 
 LAS_FILTER = "LAS/LAZ files (*.las *.laz)"
@@ -123,7 +123,7 @@ class MainWindow(QWidget):
 
     def __init__(self):
         super().__init__()
-        self.setWindowTitle("EasyLas")
+        self.setWindowTitle("easylaz")
         self.worker = None
         self.error = False
 
@@ -163,7 +163,7 @@ class MainWindow(QWidget):
     def _run(self):
         input_path = self.input.path()
         if input_path is None or not Path(input_path).exists():
-            QMessageBox.warning(self, "EasyLas", "Select an existing input file or folder.")
+            QMessageBox.warning(self, "easylaz", "Select an existing input file or folder.")
             return
 
         job = self.tabs.currentWidget().job(input_path, self.output.path())
@@ -191,7 +191,7 @@ class MainWindow(QWidget):
 
     def closeEvent(self, event):
         if self.worker is not None and self.worker.isRunning():
-            QMessageBox.information(self, "EasyLas", "Wait for the current run to finish.")
+            QMessageBox.information(self, "easylaz", "Wait for the current run to finish.")
             event.ignore()
         else:
             event.accept()
