@@ -21,6 +21,7 @@ Examples:
 """
 
 import argparse
+import sys
 from pathlib import Path
 
 from pyproj import Transformer
@@ -50,7 +51,7 @@ def register(subparsers: argparse._SubParsersAction) -> None:
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
 
-    p.add_argument("input_las",  help="Input LAS or LAZ file")
+    p.add_argument("input_las",  help="Input LAS/LAZ file, or a folder of them")
     # p.add_argument("output_las", help="Output LAS or LAZ file")
     p.add_argument("-o" , "--output", required=False,
                    help="output dir")
@@ -70,21 +71,26 @@ def register(subparsers: argparse._SubParsersAction) -> None:
 # ── implementation ────────────────────────────────────────────────────────────
 
 
-def _build_transformer(grid: str, add: bool) -> Transformer:
+def _build_transformer(grid: str | Path, add: bool) -> Transformer:
 
     multiplier = 1 if add else -1
 
-    proj_pipeline = f"+proj=vgridshift +grids={grid} +multiplier={multiplier}"
+    # PROJ only finds the grid by absolute path, and the quotes allow spaces in it
+    grid = Path(grid).resolve()
+    if not grid.is_file():
+        raise FileNotFoundError(f"Grid file not found: {grid}")
+
+    proj_pipeline = f'+proj=vgridshift +grids="{grid.as_posix()}" +multiplier={multiplier}'
 
     transformer = Transformer.from_pipeline(proj_pipeline)
 
     return transformer
 
 def dir_to_files(dir: Path) -> list:
-    
-    laz_files = dir.glob("*.laz")
-    las_files = dir.glob("*.las")
-    return list([file.name for file in laz_files])
+
+    # check the suffix instead of globbing, so .LAZ/.LAS are found on Linux too
+    return sorted(file.name for file in dir.iterdir()
+                  if file.is_file() and file.suffix.lower() in (".las", ".laz"))
 
 def transform(input_file: str, output_file: str, transformer: pyproj.Transformer, log=print):
 
@@ -101,6 +107,14 @@ def transform(input_file: str, output_file: str, transformer: pyproj.Transformer
     # -- transform ------------------------------------------------------------
     _, _, zs_out = transformer.transform(xs, ys, zs)
 
+    # vgridshift returns inf for points it can't shift; don't write a file with those
+    n_bad = np.count_nonzero(~np.isfinite(zs_out))
+    if n_bad:
+        msg = f"{Path(input_file).name}: {n_bad:,} of {n_points:,} points fall outside the grid."
+        if np.abs(xs).max() > 180 or np.abs(ys).max() > 90:
+            msg += " The coordinates are not longitude/latitude (projected data, e.g. UTM?)."
+        raise ValueError(msg + " No output written.")
+
     # -- write output ----------------------------------------------------------
 
     las.z = zs_out
@@ -114,7 +128,7 @@ def transform(input_file: str, output_file: str, transformer: pyproj.Transformer
 
 
 def vertical_shift(input_las, output=None, grid=DEFAULT_GRID, add=False, log=print) -> None:
-    """Shift a LAS/LAZ file, or every LAZ file in a folder. Used by both the CLI and the GUI."""
+    """Shift a LAS/LAZ file, or every LAS/LAZ file in a folder. Used by both the CLI and the GUI."""
 
     # -- decode input ----------------------------------------------------------
     input_path = Path(input_las).resolve()
@@ -138,19 +152,21 @@ def vertical_shift(input_las, output=None, grid=DEFAULT_GRID, add=False, log=pri
     log(f"Operation: {"add" if add else "Subtract"} grid")
 
     transformer = _build_transformer(grid, add)
+    output_path.mkdir(parents=True, exist_ok=True)
 
     for file in input_files:
         in_las = input_path / file
-        out_las = output_path / f"{Path(file).stem}.k0.laz"
-        out_las.parent.mkdir(exist_ok=True)
-
-        # print(in_las,"\n", out_las)
+        # keep the input suffix, laspy compresses based on it
+        out_las = output_path / f"{Path(file).stem}.k0{Path(file).suffix}"
 
         transform(in_las.as_posix(), out_las.as_posix(), transformer, log)
 
 
 def run(args: argparse.Namespace) -> None:
-    vertical_shift(args.input_las, args.output, args.grid, args.add)
+    try:
+        vertical_shift(args.input_las, args.output, args.grid, args.add)
+    except (FileNotFoundError, ValueError) as e:
+        sys.exit(f"Error: {e}")
 
 
 
