@@ -5,7 +5,7 @@ Small PySide6 window for the easylaz operations.
 
 Adding an operation:
   1. Create a QWidget subclass with a `title` and the option widgets.
-  2. Give it job(input_path, output_dir) returning a callable that takes `log`.
+  2. Give it job(input_path, output_dir, output_format) returning a callable that takes `log`.
   3. Add it to OPERATIONS below.
 """
 
@@ -16,7 +16,7 @@ from pathlib import Path
 from PySide6.QtCore import QThread, Signal
 from PySide6.QtGui import QFontDatabase
 from PySide6.QtWidgets import (
-    QApplication, QFileDialog, QFormLayout, QHBoxLayout, QLineEdit, QMessageBox,
+    QApplication, QComboBox, QFileDialog, QFormLayout, QHBoxLayout, QLineEdit, QMessageBox,
     QPlainTextEdit, QProgressBar, QPushButton, QRadioButton, QTabWidget,
     QVBoxLayout, QWidget,
 )
@@ -91,10 +91,11 @@ class VerticalShiftTab(QWidget):
         form.addRow("Operation:", self.subtract)
         form.addRow("", self.add)
 
-    def job(self, input_path: str, output_dir: str | None):
+    def job(self, input_path: str, output_dir: str | None, output_format: str):
         grid = self.grid.path() or vertical_shift.DEFAULT_GRID
         add = self.add.isChecked()
-        return lambda log: vertical_shift.vertical_shift(input_path, output_dir, grid, add, log)
+        return lambda log: vertical_shift.vertical_shift(input_path, output_dir, grid, add,
+                                                         output_format, log)
 
 
 OPERATIONS = [VerticalShiftTab]
@@ -129,6 +130,9 @@ class MainWindow(QWidget):
 
         self.input = PathPicker(LAS_FILTER, folder=True, placeholder="LAS/LAZ file or folder")
         self.output = PathPicker(folder=True, placeholder="Same as input")
+        self.output_format = QComboBox()
+        self.output_format.addItem("LAZ (compressed)", "laz")
+        self.output_format.addItem("LAS (uncompressed)", "las")
 
         self.tabs = QTabWidget()
         for operation in OPERATIONS:
@@ -148,6 +152,7 @@ class MainWindow(QWidget):
         paths = QFormLayout()
         paths.addRow("Input:", self.input)
         paths.addRow("Output folder:", self.output)
+        paths.addRow("Output format:", self.output_format)
 
         run_row = QHBoxLayout()
         run_row.addWidget(self.progress)
@@ -166,7 +171,8 @@ class MainWindow(QWidget):
             QMessageBox.warning(self, "easylaz", "Select an existing input file or folder.")
             return
 
-        job = self.tabs.currentWidget().job(input_path, self.output.path())
+        job = self.tabs.currentWidget().job(input_path, self.output.path(),
+                                            self.output_format.currentData())
 
         self.log.clear()
         self.error = False

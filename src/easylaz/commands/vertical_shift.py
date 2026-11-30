@@ -56,6 +56,9 @@ def register(subparsers: argparse._SubParsersAction) -> None:
     p.add_argument("-o" , "--output", required=False,
                    help="output dir")
 
+    p.add_argument("--format", required=False, choices=("laz", "las"), default="laz",
+                   help="Output format (default: laz)")
+
     p.add_argument("--grid", required=False, metavar="FILE", default=DEFAULT_GRID,
                    help="Grid file to use for the vertical shift (.tif or .gtx)")
 
@@ -127,7 +130,8 @@ def transform(input_file: str, output_file: str, transformer: pyproj.Transformer
     log(f"Mean shift      : {zs_out.mean() - zs.mean():+.4f}")
 
 
-def vertical_shift(input_las, output=None, grid=DEFAULT_GRID, add=False, log=print) -> None:
+def vertical_shift(input_las, output=None, grid=DEFAULT_GRID, add=False, output_format="laz",
+                   log=print) -> None:
     """Shift a LAS/LAZ file, or every LAS/LAZ file in a folder. Used by both the CLI and the GUI."""
 
     # -- decode input ----------------------------------------------------------
@@ -147,7 +151,7 @@ def vertical_shift(input_las, output=None, grid=DEFAULT_GRID, add=False, log=pri
 
     log(f"Input file(s):\n in {input_path}: \n{input_files}")
     log("")
-    log(f"Output: {output_path}")
+    log(f"Output: {output_path} ({output_format})")
     log(f"Grid file:  {grid}")
     log(f"Operation: {"add" if add else "Subtract"} grid")
 
@@ -156,15 +160,15 @@ def vertical_shift(input_las, output=None, grid=DEFAULT_GRID, add=False, log=pri
 
     for file in input_files:
         in_las = input_path / file
-        # keep the input suffix, laspy compresses based on it
-        out_las = output_path / f"{Path(file).stem}.k0{Path(file).suffix}"
+        # laspy compresses based on the suffix
+        out_las = output_path / f"{Path(file).stem}.k0.{output_format}"
 
         transform(in_las.as_posix(), out_las.as_posix(), transformer, log)
 
 
 def run(args: argparse.Namespace) -> None:
     try:
-        vertical_shift(args.input_las, args.output, args.grid, args.add)
+        vertical_shift(args.input_las, args.output, args.grid, args.add, args.format)
     except (FileNotFoundError, ValueError) as e:
         sys.exit(f"Error: {e}")
 
