@@ -32,10 +32,10 @@ uv run --extra build python -m nuitka @Common `
     src\easylaz\gui.py
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-# Merge both builds into dist\easylaz
-if (Test-Path "dist\easylaz") { Remove-Item "dist\easylaz" -Recurse -Force }
-New-Item -ItemType Directory -Path "dist\easylaz" | Out-Null
-Copy-Item -Path "build\nuitka-gui\gui.dist\*" -Destination "dist\easylaz" -Recurse -Force
-Copy-Item -Path "build\nuitka-cli\cmd.dist\*" -Destination "dist\easylaz" -Recurse -Force
+# Merge both builds into release\easylaz
+if (Test-Path "release\easylaz") { Remove-Item "release\easylaz" -Recurse -Force }
+New-Item -ItemType Directory -Path "release\easylaz" | Out-Null
+Copy-Item -Path "build\nuitka-gui\gui.dist\*" -Destination "release\easylaz" -Recurse -Force
+Copy-Item -Path "build\nuitka-cli\cmd.dist\*" -Destination "release\easylaz" -Recurse -Force
 
-Compress-Archive -Path "dist\easylaz" -DestinationPath "dist\easylaz$Version.zip" -Force
+Compress-Archive -Path "release\easylaz" -DestinationPath "release\easylaz$Version.zip" -Force
