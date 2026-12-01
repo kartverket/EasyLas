@@ -30,6 +30,9 @@ dev = [
     "mypy",
     "typing-extensions",
     ]
+build = [
+    "nuitka",
+    ]
 [tool.setuptools.dynamic]
 version = { attr = "easylaz.__version__" }
 

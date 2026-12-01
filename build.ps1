@@ -1,9 +1,41 @@
+$ErrorActionPreference = "Stop"
 
 $Version = $(git describe --tags --abbrev=0)
 
-.\venv\Scripts\activate
+# Windows file/product version must be numeric: 1.1.0.dev0 -> 1.1.0
+$PyVersion = (Select-String -Path "src\easylaz\__init__.py" -Pattern '__version__ = "(.+)"').Matches[0].Groups[1].Value
+$FileVersion = ($PyVersion -replace '^(\d+(\.\d+)*).*', '$1')
 
-pyinstaller .\easylaz.spec
+$Common = @(
+    "--mode=standalone",
+    "--enable-plugin=pyside6",
+    "--include-data-dir=resources=resources",
+    "--windows-icon-from-ico=resources\icons\easylaz-logo.png.ico",
+    "--product-name=EasyLaz",
+    "--product-version=$FileVersion",
+    "--file-version=$FileVersion",
+    "--assume-yes-for-downloads"
+)
 
-compress-Archive -Path ".\dist\easylaz" -DestinationPath ".\dist\easylaz$Version.zip" -Force
+# CLI keeps its console, the GUI gets none. Both follow the same imports
+# (cmd.py imports the GUI for `easylaz gui`), so they need the same libraries.
+uv run --extra build python -m nuitka @Common `
+    --output-dir=build\nuitka-cli --output-filename=easylaz `
+    --file-description="EasyLaz command line" `
+    src\easylaz\cmd.py
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
+uv run --extra build python -m nuitka @Common `
+    --output-dir=build\nuitka-gui --output-filename=easylaz-gui `
+    --windows-console-mode=disable `
+    --file-description="EasyLaz" `
+    src\easylaz\gui.py
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+# Merge both builds into dist\easylaz
+if (Test-Path "dist\easylaz") { Remove-Item "dist\easylaz" -Recurse -Force }
+New-Item -ItemType Directory -Path "dist\easylaz" | Out-Null
+Copy-Item -Path "build\nuitka-gui\gui.dist\*" -Destination "dist\easylaz" -Recurse -Force
+Copy-Item -Path "build\nuitka-cli\cmd.dist\*" -Destination "dist\easylaz" -Recurse -Force
+
+Compress-Archive -Path "dist\easylaz" -DestinationPath "dist\easylaz$Version.zip" -Force
