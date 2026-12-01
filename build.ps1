@@ -51,5 +51,5 @@ if (-not $Iscc) {
 }
 if (-not $Iscc) { throw "ISCC.exe not found: install Inno Setup 7 or add it to PATH" }
 
-& $Iscc "/DAppVersion=$PyVersion" "/DFileVersion=$FileVersion" easylaz.iss
+& $Iscc "/DMyAppVersion=$PyVersion" "/DMyFileVersion=$FileVersion" easylaz.iss
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
