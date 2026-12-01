@@ -18,12 +18,14 @@ from PySide6.QtGui import QFontDatabase, QIcon, QKeySequence, QPainter, QPalette
 from PySide6.QtWidgets import (
     QAbstractItemView, QApplication, QComboBox, QFileDialog, QFormLayout, QGroupBox,
     QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMenuBar, QMessageBox, QPlainTextEdit, QProgressBar,
-    QPushButton, QRadioButton, QTabWidget, QVBoxLayout, QWidget,
+    QPushButton, QRadioButton, QSplitter, QTabWidget, QTreeWidget, QTreeWidgetItem, QTreeWidgetItemIterator,
+    QVBoxLayout, QWidget,
 )
 
 from easylaz import __version__
 from easylaz.commands import vertical_shift
 from easylaz.core import io
+from easylaz.core.info import format_value, header_info
 from easylaz.core.resources import ICON_PATH
 
 
@@ -201,6 +203,94 @@ class InputFiles(QWidget):
         self._update_status()
 
 
+class HeaderView(QWidget):
+    """Header of one LAS/LAZ file as a tree, with the full value of the selected field below."""
+
+    def __init__(self):
+        super().__init__()
+        self.path = None
+        self.expanded = None  # paths of expanded items, kept when switching files
+
+        self.tree = QTreeWidget()
+        self.tree.setHeaderLabels(["Field", "Value"])
+        self.tree.setUniformRowHeights(True)
+        self.tree.currentItemChanged.connect(self._show_value)
+
+        self.value = QPlainTextEdit()
+        self.value.setReadOnly(True)
+        self.value.setFont(QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont))
+        self.value.setMaximumHeight(self.value.fontMetrics().lineSpacing() * 4)
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.addWidget(self.tree, stretch=1)
+        layout.addWidget(self.value)
+        self.set_file(None)
+
+    def set_file(self, path: str | None):
+        if self.path is not None:
+            self.expanded = self._expanded_paths()
+        self.path = path
+        self.tree.clear()
+        self.value.clear()
+
+        if path is None:
+            QTreeWidgetItem(self.tree, ["Select a file in the list to see its header"])
+            return
+
+        try:
+            info = header_info(path)
+        except Exception as e:
+            self._add_field(self.tree.invisibleRootItem(), "Error", str(e))
+            return
+
+        self._add(self.tree.invisibleRootItem(), info)
+        for item in self._items():
+            if self.expanded is None:
+                item.setExpanded(item.parent() is None)
+            else:
+                item.setExpanded(self._item_path(item) in self.expanded)
+        self.tree.resizeColumnToContents(0)
+        self.tree.scrollToTop()
+
+    def _add(self, parent: QTreeWidgetItem, info: dict):
+        for key, value in info.items():
+            if isinstance(value, dict):
+                # a VLR shows its description next to it, empty sections a dash
+                summary = value.get("Description", "") if value else "–"
+                item = QTreeWidgetItem(parent, [key, summary])
+                self._add(item, value)
+            else:
+                self._add_field(parent, key, format_value(value, key))
+
+    def _add_field(self, parent: QTreeWidgetItem, key: str, text: str):
+        first_line, *rest = text.splitlines() or [""]
+        item = QTreeWidgetItem(parent, [key, first_line + (" …" if rest else "")])
+        item.setData(1, Qt.ItemDataRole.UserRole, text)
+        item.setToolTip(1, text if len(text) < 300 else "")
+
+    def _show_value(self, item: QTreeWidgetItem | None):
+        text = item.data(1, Qt.ItemDataRole.UserRole) if item is not None else None
+        self.value.setPlainText(text or "")
+
+    def _items(self):
+        it = QTreeWidgetItemIterator(self.tree)
+        while it.value():
+            yield it.value()
+            it += 1
+
+    @staticmethod
+    def _item_path(item: QTreeWidgetItem) -> tuple:
+        path = []
+        while item is not None:
+            path.append(item.text(0))
+            item = item.parent()
+        return tuple(reversed(path))
+
+    def _expanded_paths(self) -> set:
+        return {self._item_path(item) for item in self._items() if item.isExpanded()}
+
+
 # ── operations ────────────────────────────────────────────────────────────────
 
 class VerticalShiftTab(QWidget):
@@ -276,8 +366,21 @@ class MainWindow(QWidget):
         self.log.setReadOnly(True)
         self.log.setFont(QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont))
 
+        self.header = HeaderView()
+        self.input.list.currentItemChanged.connect(
+            lambda item: self.header.set_file(item.text() if item is not None else None))
+
         input_box = QGroupBox("Input files")
         QVBoxLayout(input_box).addWidget(self.input)
+
+        header_box = QGroupBox("File header")
+        QVBoxLayout(header_box).addWidget(self.header)
+
+        top = QSplitter()
+        top.setChildrenCollapsible(False)
+        top.addWidget(input_box)
+        top.addWidget(header_box)
+        top.setSizes([500, 600])
 
         paths = QFormLayout()
         paths.addRow("Output folder:", self.output)
@@ -293,7 +396,7 @@ class MainWindow(QWidget):
 
         layout = QVBoxLayout(self)
         layout.setMenuBar(menu_bar)
-        layout.addWidget(input_box, stretch=1)
+        layout.addWidget(top, stretch=3)
         layout.addLayout(paths)
         layout.addWidget(self.tabs)
         layout.addLayout(run_row)
@@ -354,7 +457,7 @@ def main() -> int:
     app = QApplication.instance() or QApplication(sys.argv)
     app.setWindowIcon(QIcon(str(ICON_PATH)))
     window = MainWindow()
-    window.resize(760, 720)
+    window.resize(1100, 760)
     window.show()
     return app.exec()
 

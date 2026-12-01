@@ -13,7 +13,7 @@ import argparse
 # import sys
 
 from easylaz import __version__
-from easylaz.commands import vertical_shift
+from easylaz.commands import info, vertical_shift
 # from easylaz.core.resources import LOG_DIR
 # from easylaz.core.logger import setup_logging
 
@@ -35,6 +35,7 @@ def _build_parser() -> argparse.ArgumentParser:
     # no command opens the GUI (e.g. double-clicking the exe)
 
     # ── register subcommands ──────────────────────────────────────────────────
+    info.register(subparsers)
     vertical_shift.register(subparsers)
     subparsers.add_parser("gui", help="Open the graphical interface.").set_defaults(func=_run_gui)
     # future: clip.register(subparsers)
