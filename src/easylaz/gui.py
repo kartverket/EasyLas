@@ -17,10 +17,11 @@ from PySide6.QtCore import Qt, QThread, Signal
 from PySide6.QtGui import QFontDatabase, QIcon, QKeySequence, QPainter, QPalette, QShortcut
 from PySide6.QtWidgets import (
     QAbstractItemView, QApplication, QComboBox, QFileDialog, QFormLayout, QGroupBox,
-    QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMessageBox, QPlainTextEdit, QProgressBar,
+    QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMenuBar, QMessageBox, QPlainTextEdit, QProgressBar,
     QPushButton, QRadioButton, QTabWidget, QVBoxLayout, QWidget,
 )
 
+from easylaz import __version__
 from easylaz.commands import vertical_shift
 from easylaz.core import io
 from easylaz.core.resources import ICON_PATH
@@ -287,12 +288,23 @@ class MainWindow(QWidget):
         run_row.addStretch()
         run_row.addWidget(self.run_button)
 
+        menu_bar = QMenuBar()
+        menu_bar.addMenu("&Help").addAction("&About easylaz", self._about)
+
         layout = QVBoxLayout(self)
+        layout.setMenuBar(menu_bar)
         layout.addWidget(input_box, stretch=1)
         layout.addLayout(paths)
         layout.addWidget(self.tabs)
         layout.addLayout(run_row)
         layout.addWidget(self.log, stretch=1)
+
+    def _about(self):
+        box = QMessageBox(self)
+        box.setWindowTitle("About easylaz")
+        box.setIconPixmap(QIcon(str(ICON_PATH)).pixmap(128, 128))
+        box.setText(f"<h3>easylaz</h3><p>Version {__version__}</p>")
+        box.exec()
 
     def _run(self):
         input_files = self.input.files()
