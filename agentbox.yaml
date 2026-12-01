@@ -12,7 +12,7 @@
 # - uv.lock is untracked in git (the user keeps it local). `uv sync --frozen`
 #   installs from it without rewriting it.
 # - PySide6 needs a few X/GL system libs to even import; installed via apt.
-# - easylaz.spec is a Windows PyInstaller spec (backslash paths); not used here.
+# - build.ps1 / easylaz.iss are the Windows Nuitka + Inno Setup build; not used here.
 
 tasks:
   install:
@@ -31,5 +31,5 @@ tasks:
 
   # Fast smoke check that the venv imports and the CLI parses.
   smoke:
-    command: $HOME/.local/bin/uv run --frozen easylaz --help
+    command: $HOME/.local/bin/uv run --frozen easylaz-cli --help
     needs: [install]
