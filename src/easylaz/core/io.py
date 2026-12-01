@@ -11,6 +11,7 @@ import laspy
 
 
 LAS_SUFFIXES = (".las", ".laz")
+OUTPUT_TAG = "transformed"  # output files are named <stem>.transformed.<las|laz>
 
 
 def is_las_file(path: Path) -> bool:
@@ -43,8 +44,8 @@ def find_las_files(inputs) -> list[Path]:
     return files
 
 
-def process_files(inputs, output_dir, tag: str, output_format: str, operation, log=print) -> None:
-    """Apply `operation(las, log)` to each input file and write <stem>.<tag>.<output_format>.
+def process_files(inputs, output_dir, output_format: str, operation, log=print) -> None:
+    """Apply `operation(las, log)` to each input file and write <stem>.transformed.<output_format>.
 
     `inputs` is a file, a folder, or a list of them. Without an output folder,
     each result is written next to its input file. The operation changes the
@@ -70,6 +71,6 @@ def process_files(inputs, output_dir, tag: str, output_format: str, operation, l
             raise ValueError(f"{file.name}: {e}") from e
 
         # laspy compresses based on the suffix
-        out_file = (output_dir or file.parent) / f"{file.stem}.{tag}.{output_format}"
+        out_file = (output_dir or file.parent) / f"{file.stem}.{OUTPUT_TAG}.{output_format}"
         las.write(out_file)
         log(f"Saved → {out_file}")

@@ -120,7 +120,7 @@ def vertical_shift(input_las, output=None, grid=DEFAULT_GRID, add=False, output_
 
     transformer = _build_transformer(grid, add)
 
-    io.process_files(input_las, output, "k0", output_format,
+    io.process_files(input_las, output, output_format,
                      lambda las, log: shift(las, transformer, log), log)
 
 
