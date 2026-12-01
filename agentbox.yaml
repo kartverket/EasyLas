@@ -3,8 +3,8 @@
 # point clouds (laspy, pyproj, numpy, PySide6).
 #
 # Notes from setup (2026-11-30):
-# - Entry points `easylaz = easylaz.cmd:main` (argparse subcommands) and
-#   `easylaz-gui` (PySide6 window). Nothing listens on a port, so there are NO
+# - Entry points `easylaz-cli = easylaz.cmd:main` (argparse subcommands) and
+#   `easylaz` (PySide6 window). Nothing listens on a port, so there are NO
 #   services and no `expose:`. To view the GUI, run it with DISPLAY=:1 and open
 #   the box's noVNC (:6080).
 # - requires-python is >=3.12.10 but the box image ships 3.12.3, so uv installs

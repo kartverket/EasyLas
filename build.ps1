@@ -18,15 +18,15 @@ $Common = @(
 )
 
 # CLI keeps its console, the GUI gets none. Both follow the same imports
-# (cmd.py imports the GUI for `easylaz gui`), so they need the same libraries.
+# (cmd.py imports the GUI for `easylaz-cli gui`), so they need the same libraries.
 uv run --extra build python -m nuitka @Common `
-    --output-dir=build\nuitka-cli --output-filename=easylaz `
+    --output-dir=build\nuitka-cli --output-filename=easylaz-cli `
     --file-description="EasyLaz command line" `
     src\easylaz\cmd.py
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 uv run --extra build python -m nuitka @Common `
-    --output-dir=build\nuitka-gui --output-filename=easylaz-gui `
+    --output-dir=build\nuitka-gui --output-filename=easylaz `
     --windows-console-mode=disable `
     --file-description="EasyLaz" `
     src\easylaz\gui.py
