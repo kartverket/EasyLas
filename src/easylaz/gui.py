@@ -30,7 +30,7 @@ from easylaz.core.resources import ICON_PATH
 
 
 LAS_FILTER = "LAS/LAZ files (*.las *.laz)"
-OUTPUT_SUBFOLDER = "easylaz_output"  # default output, next to the first input file
+OUTPUT_SUBFOLDER = "transformed"  # default output, next to the first input file
 GRID_FILTER = "Grid files (*.tif *.gtx)"
 
 
