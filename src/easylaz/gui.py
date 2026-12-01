@@ -251,7 +251,7 @@ class MainWindow(QWidget):
 
     def __init__(self):
         super().__init__()
-        self.setWindowTitle("easylaz")
+        self.setWindowTitle("EasyLaz")
         self.worker = None
         self.error = False
 
@@ -289,7 +289,7 @@ class MainWindow(QWidget):
         run_row.addWidget(self.run_button)
 
         menu_bar = QMenuBar()
-        menu_bar.addMenu("&Help").addAction("&About easylaz", self._about)
+        menu_bar.addMenu("&Help").addAction("&About EasyLaz", self._about)
 
         layout = QVBoxLayout(self)
         layout.setMenuBar(menu_bar)
@@ -301,15 +301,15 @@ class MainWindow(QWidget):
 
     def _about(self):
         box = QMessageBox(self)
-        box.setWindowTitle("About easylaz")
+        box.setWindowTitle("About EasyLaz")
         box.setIconPixmap(QIcon(str(ICON_PATH)).pixmap(128, 128))
-        box.setText(f"<h3>easylaz</h3><p>Version {__version__}</p>")
+        box.setText(f"<h3>EasyLaz</h3><p>Version {__version__}</p>")
         box.exec()
 
     def _run(self):
         input_files = self.input.files()
         if not input_files:
-            QMessageBox.warning(self, "easylaz", "Add input files first.")
+            QMessageBox.warning(self, "EasyLaz", "Add input files first.")
             return
 
         job = self.tabs.currentWidget().job(input_files, self.output.path(),
@@ -339,7 +339,7 @@ class MainWindow(QWidget):
 
     def closeEvent(self, event):
         if self.worker is not None and self.worker.isRunning():
-            QMessageBox.information(self, "easylaz", "Wait for the current run to finish.")
+            QMessageBox.information(self, "EasyLaz", "Wait for the current run to finish.")
             event.ignore()
         else:
             event.accept()
