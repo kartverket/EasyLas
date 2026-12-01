@@ -3,6 +3,5 @@ venv
 **.egg-info
 log/
 build/
-dist
 release
 
