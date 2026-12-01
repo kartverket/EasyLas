@@ -30,6 +30,7 @@ from easylaz.core.resources import ICON_PATH
 
 
 LAS_FILTER = "LAS/LAZ files (*.las *.laz)"
+OUTPUT_SUBFOLDER = "easylaz_output"  # default output, next to the first input file
 GRID_FILTER = "Grid files (*.tif *.gtx)"
 
 
@@ -41,6 +42,7 @@ class PathPicker(QWidget):
     def __init__(self, file_filter=None, folder=False, placeholder="", text=""):
         super().__init__()
         self.file_filter = file_filter
+        self.start_dir = ""  # where browsing starts while the field is empty
 
         self.edit = QLineEdit(text)
         self.edit.setPlaceholderText(placeholder)
@@ -64,7 +66,7 @@ class PathPicker(QWidget):
 
     def _start_dir(self) -> str:
         if self.path() is None:
-            return ""
+            return self.start_dir
         path = Path(self.path())
         return str(path if path.is_dir() else path.parent)
 
@@ -117,6 +119,8 @@ class DropList(QListWidget):
 
 class InputFiles(QWidget):
     """The input files, one per line. Adding a folder adds the LAS/LAZ files in it."""
+
+    changed = Signal()
 
     def __init__(self):
         super().__init__()
@@ -180,6 +184,7 @@ class InputFiles(QWidget):
         if skipped:
             text += f" · skipped, not LAS/LAZ: {', '.join(skipped)}"
         self.status.setText(text)
+        self.changed.emit()
 
     def _pick_files(self):
         paths, _ = QFileDialog.getOpenFileNames(self, "Add LAS/LAZ files", self.last_dir, LAS_FILTER)
@@ -235,7 +240,8 @@ class HeaderView(QWidget):
         self.value.clear()
 
         if path is None:
-            QTreeWidgetItem(self.tree, ["Select a file in the list to see its header"])
+            item = QTreeWidgetItem(self.tree, ["Select a file in the list to see its header"])
+            item.setFirstColumnSpanned(True)
             return
 
         try:
@@ -346,7 +352,9 @@ class MainWindow(QWidget):
         self.error = False
 
         self.input = InputFiles()
-        self.output = PathPicker(folder=True, placeholder="Next to each input file")
+        self.output = PathPicker(folder=True)
+        self.input.changed.connect(self._update_default_output)
+        self._update_default_output()
         self.output_format = QComboBox()
         self.output_format.addItem("LAZ (compressed)", "laz")
         self.output_format.addItem("LAS (uncompressed)", "las")
@@ -409,14 +417,27 @@ class MainWindow(QWidget):
         box.setText(f"<h3>EasyLaz</h3><p>Version {__version__}</p>")
         box.exec()
 
+    def _default_output(self) -> Path | None:
+        files = self.input.files()
+        return Path(files[0]).parent / OUTPUT_SUBFOLDER if files else None
+
+    def _update_default_output(self):
+        default = self._default_output()
+        if default is None:
+            self.output.edit.setPlaceholderText(f"Subfolder {OUTPUT_SUBFOLDER} next to the first input file")
+            self.output.start_dir = ""
+        else:
+            self.output.edit.setPlaceholderText(str(default))
+            self.output.start_dir = str(default.parent)
+
     def _run(self):
         input_files = self.input.files()
         if not input_files:
             QMessageBox.warning(self, "EasyLaz", "Add input files first.")
             return
 
-        job = self.tabs.currentWidget().job(input_files, self.output.path(),
-                                            self.output_format.currentData())
+        output_dir = self.output.path() or str(self._default_output())
+        job = self.tabs.currentWidget().job(input_files, output_dir, self.output_format.currentData())
 
         self.log.clear()
         self.error = False
