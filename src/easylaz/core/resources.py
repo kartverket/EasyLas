@@ -12,4 +12,5 @@ def resource_path(relative):
     return base / relative
 
 GRID_DIR = resource_path("resources/grids")
+ICON_PATH = resource_path("resources/icons/easylaz-logo.png.ico")
 LOG_DIR = resource_path("log")

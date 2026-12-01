@@ -14,7 +14,7 @@ import traceback
 from pathlib import Path
 
 from PySide6.QtCore import Qt, QThread, Signal
-from PySide6.QtGui import QFontDatabase, QKeySequence, QPainter, QPalette, QShortcut
+from PySide6.QtGui import QFontDatabase, QIcon, QKeySequence, QPainter, QPalette, QShortcut
 from PySide6.QtWidgets import (
     QAbstractItemView, QApplication, QComboBox, QFileDialog, QFormLayout, QGroupBox,
     QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMessageBox, QPlainTextEdit, QProgressBar,
@@ -23,6 +23,7 @@ from PySide6.QtWidgets import (
 
 from easylaz.commands import vertical_shift
 from easylaz.core import io
+from easylaz.core.resources import ICON_PATH
 
 
 LAS_FILTER = "LAS/LAZ files (*.las *.laz)"
@@ -333,7 +334,13 @@ class MainWindow(QWidget):
 
 
 def main() -> int:
+    if sys.platform == "win32":
+        # Own taskbar entry and icon instead of python.exe's when run from source.
+        import ctypes
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("easylaz.gui")
+
     app = QApplication.instance() or QApplication(sys.argv)
+    app.setWindowIcon(QIcon(str(ICON_PATH)))
     window = MainWindow()
     window.resize(760, 720)
     window.show()
