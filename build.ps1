@@ -39,3 +39,17 @@ Copy-Item -Path "build\nuitka-gui\gui.dist\*" -Destination "release\easylaz" -Re
 Copy-Item -Path "build\nuitka-cli\cmd.dist\*" -Destination "release\easylaz" -Recurse -Force
 
 Compress-Archive -Path "release\easylaz" -DestinationPath "release\easylaz$Version.zip" -Force
+
+# Installer: Inno Setup's ISCC from PATH or a default install folder
+$Iscc = (Get-Command ISCC.exe -ErrorAction SilentlyContinue).Source
+if (-not $Iscc) {
+    $Iscc = @(
+        "$env:ProgramFiles\Inno Setup 7\ISCC.exe",
+        "${env:ProgramFiles(x86)}\Inno Setup 7\ISCC.exe",
+        "$env:LOCALAPPDATA\Programs\Inno Setup 7\ISCC.exe"
+    ) | Where-Object { Test-Path $_ } | Select-Object -First 1
+}
+if (-not $Iscc) { throw "ISCC.exe not found: install Inno Setup 7 or add it to PATH" }
+
+& $Iscc "/DAppVersion=$PyVersion" "/DFileVersion=$FileVersion" easylaz.iss
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
