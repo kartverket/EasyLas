@@ -1,4 +1,4 @@
-; Inno Setup script for EasyLaz. build.ps1 compiles it after the Nuitka build:
+; Inno Setup script for EasyLaz. package.ps1 compiles it after the Nuitka build:
 ;   ISCC /DMyAppVersion=1.1.0.dev0 /DMyFileVersion=1.1.0 easylaz.iss
 
 #define MyAppName "EasyLaz"
@@ -22,7 +22,7 @@ VersionInfoVersion={#MyFileVersion}
 DefaultDirName={autopf}\{#MyAppName}
 DefaultGroupName={#MyAppName}
 
-OutputDir=release
+OutputDir=release\{#MyAppVersion}
 OutputBaseFilename=easylaz-{#MyAppVersion}-setup
 
 Compression=lzma2
@@ -35,7 +35,7 @@ SetupIconFile=resources\icons\easylaz-logo.png.ico
 UninstallDisplayIcon={app}\{#MyAppExeName}
 
 [Files]
-Source: "release\easylaz\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "build\easylaz\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
 Name: "{autoprograms}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"
